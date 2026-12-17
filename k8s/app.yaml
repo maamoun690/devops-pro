@@ -1,0 +1,35 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devops-api
+spec:
+  replicas: 3
+  selector:
+    matchLabels: { app: devops-api }
+  template:
+    metadata:
+      labels: { app: devops-api }
+    spec:
+      containers:
+        - name: api
+          image: devops-api:1.0
+          imagePullPolicy: IfNotPresent
+          ports: [{ containerPort: 8000 }]
+          readinessProbe:
+            httpGet: { path: /health, port: 8000 }
+          livenessProbe:
+            httpGet: { path: /health, port: 8000 }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 250m, memory: 128Mi }
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: devops-api
+spec:
+  selector: { app: devops-api }
+  ports: [{ port: 80, targetPort: 8000 }]
