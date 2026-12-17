@@ -7,7 +7,7 @@ REQUESTS = Counter("app_requests_total", "Total requests", ["endpoint"])
 @app.get("/")
 def home():
     REQUESTS.labels("/").inc()
-    return jsonify(message="Hello DevOps", version="1.0.0")
+    return jsonify(message="Bonjour DevOps", version="1.0.0")
 
 @app.get("/health")
 def health():
