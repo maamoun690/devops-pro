@@ -2,6 +2,22 @@ services:
   api:
     build: .
     ports: ["8000:8000"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://goutte:${DB_PASSWORD:-goutte_dev}@db:5432/goutte
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: goutte
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-goutte_dev}
+      POSTGRES_DB: goutte
+    volumes: ["dbdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U goutte"]
+      interval: 5s
+      retries: 10
   prometheus:
     image: prom/prometheus:v3.5.0
     volumes: ["./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
@@ -10,3 +26,5 @@ services:
     image: grafana/grafana:12.1.0
     volumes: ["./monitoring/datasource.yml:/etc/grafana/provisioning/datasources/ds.yml:ro"]
     ports: ["3000:3000"]
+volumes:
+  dbdata:

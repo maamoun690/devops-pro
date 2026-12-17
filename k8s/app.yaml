@@ -12,9 +12,15 @@ spec:
     spec:
       containers:
         - name: api
-          image: devops-api:1.0
+          image: devops-api:2.0
           imagePullPolicy: IfNotPresent
           ports: [{ containerPort: 8000 }]
+          env:
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: goutte-db, key: password }
+            - name: DATABASE_URL
+              value: postgresql+psycopg://goutte:$(DB_PASSWORD)@goutte-db:5432/goutte
           readinessProbe:
             httpGet: { path: /health, port: 8000 }
           livenessProbe:

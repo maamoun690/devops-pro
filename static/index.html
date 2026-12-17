@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Goutte - dÃ©tecteur de fuites d'eau</title>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+  main { max-width: 520px; margin: 0 auto; padding: 1.5rem 1rem; }
+  input, button { font: inherit; padding: .6rem; margin: .25rem 0; width: 100%; box-sizing: border-box; }
+  button { cursor: pointer; }
+  .card { border: 1px solid #8884; border-radius: 12px; padding: 1rem; margin: 1rem 0; }
+  #result { font-weight: 600; }
+  ul { padding-left: 1.2rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ðŸ’§ Goutte</h1>
+  <p>Notez le compteur d'eau avant de dormir et au rÃ©veil, sans utiliser d'eau entre les deux.</p>
+
+  <section id="signup" class="card">
+    <input id="name" placeholder="Nom du foyer" maxlength="80">
+    <button id="create">CrÃ©er mon foyer</button>
+  </section>
+
+  <section id="check" class="card" hidden>
+    <label>Compteur avant de dormir (mÂ³)<input id="before" type="number" step="0.001" min="0"></label>
+    <label>Compteur au rÃ©veil (mÂ³)<input id="after" type="number" step="0.001" min="0"></label>
+    <label>Heures entre les deux<input id="hours" type="number" step="0.5" min="0.5" max="24" value="7"></label>
+    <button id="send">VÃ©rifier</button>
+    <p id="result"></p>
+  </section>
+
+  <section>
+    <h2>Historique</h2>
+    <ul id="history"></ul>
+  </section>
+  <p><small>Estimation indicative : elle dÃ©tecte les fuites qui font tourner le compteur pendant la nuit.</small></p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let key = localStorage.getItem("goutte_key");
+
+async function api(path, body) {
+  const options = { headers: { "X-API-Key": key || "", "Content-Type": "application/json" } };
+  if (body) { options.method = "POST"; options.body = JSON.stringify(body); }
+  const response = await fetch(path, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "Erreur");
+  return data;
+}
+
+async function load() {
+  const rows = await api("/api/night-checks");
+  $("history").replaceChildren(...rows.map((c) => {
+    const li = document.createElement("li");
+    li.textContent = c.created_at.slice(0, 10) + " : " + c.flow_l_per_h + " L/h " + (c.leak ? "âš ï¸ fuite probable" : "âœ… OK");
+    return li;
+  }));
+}
+
+function render() {
+  $("signup").hidden = !!key;
+  $("check").hidden = !key;
+  if (key) load().catch((e) => alert(e.message));
+}
+
+$("create").onclick = async () => {
+  try {
+    const household = await api("/api/households", { name: $("name").value });
+    key = household.api_key;
+    localStorage.setItem("goutte_key", key);
+    render();
+  } catch (e) { alert(e.message); }
+};
+
+$("send").onclick = async () => {
+  try {
+    const c = await api("/api/night-checks", {
+      before_m3: $("before").value, after_m3: $("after").value, hours: $("hours").value,
+    });
+    $("result").textContent = c.leak
+      ? "âš ï¸ Fuite probable : " + c.flow_l_per_h + " L/h, soit environ " + c.estimated_loss_l_per_year +
+        " litres par an. VÃ©rifiez d'abord la chasse d'eau, puis les robinets et le chauffe-eau."
+      : "âœ… Aucune fuite dÃ©tectÃ©e cette nuit.";
+    load();
+  } catch (e) { $("result").textContent = e.message; }
+};
+
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: goutte-db
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: goutte-db }
+  template:
+    metadata:
+      labels: { app: goutte-db }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17
+          env:
+            - { name: POSTGRES_USER, value: goutte }
+            - { name: POSTGRES_DB, value: goutte }
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: goutte-db, key: password }
+          ports: [{ containerPort: 5432 }]
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "goutte"]
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+      volumes:
+        - name: data
+          emptyDir: {}   # demo only: data is lost when the pod restarts
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: goutte-db
+spec:
+  selector: { app: goutte-db }
+  ports: [{ port: 5432 }]
