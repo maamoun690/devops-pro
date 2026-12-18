@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Goutte - dÃ©tecteur de fuites d'eau</title>
+<title>Goutte - d&eacute;tecteur de fuites d'eau</title>
 <style>
   :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
   main { max-width: 520px; margin: 0 auto; padding: 1.5rem 1rem; }
@@ -12,35 +12,48 @@
   .card { border: 1px solid #8884; border-radius: 12px; padding: 1rem; margin: 1rem 0; }
   #result { font-weight: 600; }
   ul { padding-left: 1.2rem; }
+  #messages { max-height: 280px; overflow-y: auto; }
+  .msg { padding: .5rem .75rem; margin: .4rem 0; border-radius: 10px; white-space: pre-wrap; }
+  .user { background: #8883; margin-left: 2rem; }
+  .bot { border: 1px solid #8885; margin-right: 2rem; }
+  .who { display: block; font-size: .75rem; opacity: .7; }
 </style>
 </head>
 <body>
 <main>
-  <h1>ðŸ’§ Goutte</h1>
-  <p>Notez le compteur d'eau avant de dormir et au rÃ©veil, sans utiliser d'eau entre les deux.</p>
+  <h1>Goutte</h1>
+  <p>Notez le compteur d'eau avant de dormir et au r&eacute;veil, sans utiliser d'eau entre les deux.</p>
 
   <section id="signup" class="card">
     <input id="name" placeholder="Nom du foyer" maxlength="80">
-    <button id="create">CrÃ©er mon foyer</button>
+    <button id="create">Cr&eacute;er mon foyer</button>
   </section>
 
   <section id="check" class="card" hidden>
-    <label>Compteur avant de dormir (mÂ³)<input id="before" type="number" step="0.001" min="0"></label>
-    <label>Compteur au rÃ©veil (mÂ³)<input id="after" type="number" step="0.001" min="0"></label>
+    <label>Compteur avant de dormir (m&sup3;)<input id="before" type="number" step="0.001" min="0"></label>
+    <label>Compteur au r&eacute;veil (m&sup3;)<input id="after" type="number" step="0.001" min="0"></label>
     <label>Heures entre les deux<input id="hours" type="number" step="0.5" min="0.5" max="24" value="7"></label>
-    <button id="send">VÃ©rifier</button>
+    <button id="send">V&eacute;rifier</button>
     <p id="result"></p>
+  </section>
+
+  <section id="chat" class="card" hidden>
+    <h2>Assistant</h2>
+    <div id="messages" aria-live="polite"></div>
+    <input id="question" maxlength="500" placeholder="Posez une question sur une fuite">
+    <button id="ask">Envoyer</button>
   </section>
 
   <section>
     <h2>Historique</h2>
     <ul id="history"></ul>
   </section>
-  <p><small>Estimation indicative : elle dÃ©tecte les fuites qui font tourner le compteur pendant la nuit.</small></p>
+  <p><small>Estimation indicative : elle d&eacute;tecte les fuites qui font tourner le compteur pendant la nuit.</small></p>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
 let key = localStorage.getItem("goutte_key");
+const talk = [];
 
 async function api(path, body) {
   const options = { headers: { "X-API-Key": key || "", "Content-Type": "application/json" } };
@@ -55,14 +68,26 @@ async function load() {
   const rows = await api("/api/night-checks");
   $("history").replaceChildren(...rows.map((c) => {
     const li = document.createElement("li");
-    li.textContent = c.created_at.slice(0, 10) + " : " + c.flow_l_per_h + " L/h " + (c.leak ? "âš ï¸ fuite probable" : "âœ… OK");
+    li.textContent = c.created_at.slice(0, 10) + " : " + c.flow_l_per_h + " L/h - " + (c.leak ? "fuite probable" : "OK");
     return li;
   }));
+}
+
+function bubble(kind, who, text) {
+  const div = document.createElement("div");
+  div.className = "msg " + kind;
+  const label = document.createElement("span");
+  label.className = "who";
+  label.textContent = who;
+  div.append(label, text);
+  $("messages").append(div);
+  $("messages").scrollTop = $("messages").scrollHeight;
 }
 
 function render() {
   $("signup").hidden = !!key;
   $("check").hidden = !key;
+  $("chat").hidden = !key;
   if (key) load().catch((e) => alert(e.message));
 }
 
@@ -81,12 +106,27 @@ $("send").onclick = async () => {
       before_m3: $("before").value, after_m3: $("after").value, hours: $("hours").value,
     });
     $("result").textContent = c.leak
-      ? "âš ï¸ Fuite probable : " + c.flow_l_per_h + " L/h, soit environ " + c.estimated_loss_l_per_year +
-        " litres par an. VÃ©rifiez d'abord la chasse d'eau, puis les robinets et le chauffe-eau."
-      : "âœ… Aucune fuite dÃ©tectÃ©e cette nuit.";
+      ? "Fuite probable : " + c.flow_l_per_h + " L/h, soit environ " + c.estimated_loss_l_per_year +
+        " litres par an. V\u00e9rifiez d'abord la chasse d'eau, puis les robinets et le chauffe-eau."
+      : "Aucune fuite d\u00e9tect\u00e9e cette nuit.";
     load();
   } catch (e) { $("result").textContent = e.message; }
 };
+
+async function ask() {
+  const message = $("question").value.trim();
+  if (!message) return;
+  $("question").value = "";
+  bubble("user", "Vous", message);
+  try {
+    const data = await api("/api/assistant", { message: message, history: talk.slice(-6) });
+    bubble("bot", data.source === "ai" ? "Assistant IA" : "Assistant (mode simple)", data.reply);
+    talk.push({ role: "user", content: message }, { role: "assistant", content: data.reply });
+  } catch (e) { bubble("bot", "Erreur", e.message); }
+}
+
+$("ask").onclick = ask;
+$("question").onkeydown = (event) => { if (event.key === "Enter") ask(); };
 
 render();
 </script>

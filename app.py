@@ -10,6 +10,8 @@ from flask_sqlalchemy import SQLAlchemy
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from sqlalchemy.exc import SQLAlchemyError
 
+from assistant import allow, reply
+
 db = SQLAlchemy()
 CHECKS = Counter("goutte_night_checks_total", "Night checks submitted", ["result"])
 LATENCY = Histogram("goutte_request_seconds", "Request latency", ["endpoint"])
@@ -165,5 +167,21 @@ def create_app(db_uri=None):
         rows = (NightCheck.query.filter_by(household_id=household.id)
                 .order_by(NightCheck.id.desc()).limit(30).all())
         return jsonify([row.to_dict() for row in rows])
+
+    @app.post("/api/assistant")
+    def assistant_chat():
+        household = authenticate()
+        if household is None:
+            return error("missing or invalid X-API-Key", 401)
+        data = body()
+        message = str(data.get("message", "")).strip()
+        if not 1 <= len(message) <= 500:
+            return error("message must be 1-500 characters", 400)
+        if not allow(household.id):
+            return error("too many messages, try again later", 429)
+        rows = (NightCheck.query.filter_by(household_id=household.id)
+                .order_by(NightCheck.id.desc()).limit(5).all())
+        text, source = reply(message, data.get("history"), [row.to_dict() for row in rows])
+        return jsonify(reply=text, source=source)
 
     return app

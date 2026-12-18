@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: goutte
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: DATABASE_URL
+        value: sqlite:////tmp/goutte.db

@@ -4,6 +4,7 @@ services:
     ports: ["8000:8000"]
     environment:
       DATABASE_URL: postgresql+psycopg://goutte:${DB_PASSWORD:-goutte_dev}@db:5432/goutte
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     depends_on:
       db:
         condition: service_healthy
